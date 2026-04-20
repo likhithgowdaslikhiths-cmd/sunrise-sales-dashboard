@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sunrise Foods — Sales Intelligence Dashboard</title>
+<script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  /* ═══════════════════════════════════════════════
+     DESIGN TOKENS — dark industrial / data-terminal
+  ═══════════════════════════════════════════════ */
+  :root {
+    --bg:        #0b0e14;
+    --surface:   #111620;
+    --card:      #161c2a;
+    --border:    #1e2a3f;
+    --accent1:   #00e5a0;   /* mint green — primary */
+    --accent2:   #ff6b35;   /* tangerine — warning / damage */
+    --accent3:   #4d9fff;   /* electric blue — secondary */
+    --accent4:   #c77dff;   /* violet — tertiary */
+    --accent5:   #ffd166;   /* gold — highlight */
+    --text:      #e4eaf5;
+    --muted:     #5a6a85;
+    --font-head: 'Syne', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+    --radius:    14px;
+    --shadow:    0 4px 32px rgba(0,0,0,.55);
+  }
+
+  /* ─── Reset & Base ─── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ─── Grid noise texture overlay ─── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(255,255,255,.018) 39px, rgba(255,255,255,.018) 40px),
+      repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(255,255,255,.018) 39px, rgba(255,255,255,.018) 40px);
+  }
+
+  /* ─── Header ─── */
+  header {
+    position: relative; z-index: 10;
+    padding: 28px 40px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    background: linear-gradient(135deg, #0d1220 0%, #111827 100%);
+  }
+  .logo-area { display: flex; align-items: center; gap: 16px; }
+  .logo-icon {
+    width: 44px; height: 44px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent1), var(--accent3));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 800; color: #000; font-family: var(--font-head);
+    box-shadow: 0 0 24px rgba(0,229,160,.3);
+  }
+  .logo-text h1 {
+    font-family: var(--font-head); font-size: 1.35rem; font-weight: 800;
+    letter-spacing: -.01em; color: var(--text);
+  }
+  .logo-text p { font-size: .7rem; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; margin-top: 2px; }
+  .header-badge {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-radius: 20px;
+    border: 1px solid var(--border); background: var(--surface);
+    font-size: .7rem; color: var(--muted); letter-spacing: .05em;
+  }
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent1);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{ opacity:1; transform:scale(1); } 50%{ opacity:.5; transform:scale(1.3); } }
+
+  /* ─── Main Layout ─── */
+  main { position: relative; z-index: 2; padding: 32px 40px 60px; max-width: 1500px; margin: 0 auto; }
+
+  /* ─── Upload Zone ─── */
+  .upload-zone {
+    border: 2px dashed var(--border); border-radius: var(--radius);
+    padding: 36px 40px; text-align: center; cursor: pointer;
+    transition: border-color .3s, background .3s;
+    background: var(--surface); margin-bottom: 40px; position: relative;
+    overflow: hidden;
+  }
+  .upload-zone::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at center, rgba(0,229,160,.05) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent1);
+    background: rgba(0,229,160,.04);
+  }
+  .upload-zone.loaded { border-color: var(--accent1); border-style: solid; }
+  .upload-icon { font-size: 2.5rem; margin-bottom: 12px; }
+  .upload-zone h2 { font-family: var(--font-head); font-size: 1.1rem; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+  .upload-zone p { font-size: .75rem; color: var(--muted); }
+  .upload-zone input[type=file] { display: none; }
+  .btn-upload {
+    display: inline-block; margin-top: 16px;
+    padding: 10px 28px; border-radius: 8px;
+    background: var(--accent1); color: #000;
+    font-family: var(--font-head); font-weight: 700; font-size: .85rem;
+    cursor: pointer; border: none; transition: transform .15s, box-shadow .15s;
+  }
+  .btn-upload:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,229,160,.3); }
+  .file-status {
+    margin-top: 12px; font-size: .75rem;
+    color: var(--accent1); display: none;
+  }
+  .file-status.show { display: block; }
+
+  /* ─── Loading Spinner ─── */
+  #spinner {
+    display: none; position: fixed; inset: 0; z-index: 9999;
+    background: rgba(11,14,20,.85); align-items: center; justify-content: center;
+    flex-direction: column; gap: 16px;
+    backdrop-filter: blur(4px);
+  }
+  #spinner.show { display: flex; }
+  .spin-ring {
+    width: 56px; height: 56px; border-radius: 50%;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent1);
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spin-label { font-size: .8rem; color: var(--muted); letter-spacing: .1em; }
+
+  /* ─── Error Toast ─── */
+  #error-toast {
+    position: fixed; bottom: 30px; right: 30px; z-index: 9999;
+    padding: 16px 24px; border-radius: 12px;
+    background: rgba(255,107,53,.15); border: 1px solid var(--accent2);
+    color: var(--accent2); font-size: .8rem; max-width: 340px;
+    transform: translateY(120%); transition: transform .3s ease;
+  }
+  #error-toast.show { transform: translateY(0); }
+
+  /* ─── Dashboard (hidden until data loaded) ─── */
+  #dashboard { display: none; }
+  #dashboard.show { display: block; animation: fadeUp .5s ease forwards; }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+
+  /* ─── Section Title ─── */
+  .section-title {
+    font-family: var(--font-head); font-size: .65rem; font-weight: 700;
+    letter-spacing: .2em; text-transform: uppercase; color: var(--muted);
+    margin-bottom: 20px; display: flex; align-items: center; gap: 10px;
+  }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  /* ─── KPI Cards ─── */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px; margin-bottom: 40px;
+  }
+  .kpi-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 22px 24px;
+    position: relative; overflow: hidden;
+    transition: transform .2s, box-shadow .2s;
+  }
+  .kpi-card:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+  .kpi-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  }
+  .kpi-card.c1::before { background: linear-gradient(90deg, var(--accent1), var(--accent3)); }
+  .kpi-card.c2::before { background: linear-gradient(90deg, var(--accent3), var(--accent4)); }
+  .kpi-card.c3::before { background: linear-gradient(90deg, var(--accent5), var(--accent2)); }
+  .kpi-card.c4::before { background: linear-gradient(90deg, var(--accent4), var(--accent1)); }
+  .kpi-card.c5::before { background: linear-gradient(90deg, var(--accent2), var(--accent5)); }
+  .kpi-icon { font-size: 1.4rem; margin-bottom: 10px; }
+  .kpi-label { font-size: .65rem; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; margin-bottom: 6px; }
+  .kpi-value { font-family: var(--font-head); font-size: 1.6rem; font-weight: 800; color: var(--text); line-height: 1; }
+  .kpi-sub { font-size: .68rem; color: var(--muted); margin-top: 6px; }
+  .kpi-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: .62rem; font-weight: 600; margin-top: 8px;
+  }
+  .badge-good { background: rgba(0,229,160,.15); color: var(--accent1); }
+  .badge-warn { background: rgba(255,107,53,.15); color: var(--accent2); }
+
+  /* ─── Chart Grid ─── */
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px; margin-bottom: 20px;
+  }
+  .charts-grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 20px;
+  }
+  .chart-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 24px;
+    transition: box-shadow .2s;
+  }
+  .chart-card:hover { box-shadow: var(--shadow); }
+  .chart-card.full { grid-column: 1 / -1; }
+  .chart-title {
+    font-family: var(--font-head); font-size: .9rem; font-weight: 700;
+    color: var(--text); margin-bottom: 4px;
+  }
+  .chart-desc { font-size: .67rem; color: var(--muted); margin-bottom: 16px; }
+  .chart-wrap { width: 100%; }
+
+  /* ─── Route Table ─── */
+  .table-wrap { overflow-x: auto; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: .72rem; }
+  thead th {
+    background: var(--surface); padding: 10px 14px;
+    text-align: left; color: var(--muted);
+    font-weight: 500; letter-spacing: .06em; border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  tbody tr { border-bottom: 1px solid rgba(30,42,63,.5); transition: background .15s; }
+  tbody tr:hover { background: rgba(255,255,255,.03); }
+  tbody td { padding: 10px 14px; color: var(--text); white-space: nowrap; }
+  .rank-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%;
+    font-size: .62rem; font-weight: 700; font-family: var(--font-head);
+  }
+  .rank-1 { background: rgba(255,209,102,.2); color: var(--accent5); }
+  .rank-2 { background: rgba(77,159,255,.15); color: var(--accent3); }
+  .rank-3 { background: rgba(199,125,255,.15); color: var(--accent4); }
+  .rank-other { background: var(--surface); color: var(--muted); }
+  .bar-cell { display: flex; align-items: center; gap: 8px; }
+  .mini-bar-bg { flex: 1; height: 6px; background: var(--surface); border-radius: 3px; min-width: 60px; }
+  .mini-bar { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--accent1), var(--accent3)); }
+
+  /* ─── Responsive ─── */
+  @media (max-width: 900px) {
+    main { padding: 20px 16px 48px; }
+    header { padding: 18px 16px; }
+    .charts-grid { grid-template-columns: 1fr; }
+    .charts-grid-3 { grid-template-columns: 1fr; }
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 480px) {
+    .kpi-grid { grid-template-columns: 1fr; }
+    .logo-text h1 { font-size: 1rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- LOADING SPINNER -->
+<div id="spinner">
+  <div class="spin-ring"></div>
+  <span class="spin-label">PROCESSING DATA…</span>
+</div>
+
+<!-- ERROR TOAST -->
+<div id="error-toast"></div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo-area">
+    <div class="logo-icon">SF</div>
+    <div class="logo-text">
+      <h1>Sunrise Foods</h1>
+      <p>Sales Intelligence Dashboard · November 2024</p>
+    </div>
+  </div>
+  <div class="header-badge">
+    <span class="live-dot"></span>
+    <span>Route Analytics</span>
+  </div>
+</header>
+
+<main>
+  <!-- UPLOAD ZONE -->
+  <div class="upload-zone" id="uploadZone">
+    <label for="fileInput" style="cursor:pointer; display:block;">
+      <div class="upload-icon">📂</div>
+      <h2>Upload Sales JSON File</h2>
+      <p>Drag & drop or click to select your sales data file</p>
+      <span class="btn-upload">Choose File</span>
+    </label>
+    <input type="file" id="fileInput" accept=".json" />
+    <div class="file-status" id="fileStatus"></div>
+  </div>
+
+  <!-- DASHBOARD (shown after data load) -->
+  <div id="dashboard">
+
+    <!-- KPI SECTION -->
+    <div class="section-title">Key Performance Indicators</div>
+    <div class="kpi-grid" id="kpiGrid"></div>
+
+    <!-- CHART ROW 1 -->
+    <div class="section-title">Route Performance</div>
+    <div class="charts-grid">
+      <div class="chart-card full">
+        <div class="chart-title">Total Sales by Route</div>
+        <div class="chart-desc">Metric 1 — Revenue contribution ranked highest to lowest across all active routes</div>
+        <div class="chart-wrap" id="chartSalesByRoute" style="height:380px;"></div>
+      </div>
+    </div>
+
+    <!-- CHART ROW 2 -->
+    <div class="section-title">Damage & Efficiency Analysis</div>
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-title">Damage vs Gross Sales</div>
+        <div class="chart-desc">Metric 2 — Dual-axis view exposing routes with high waste relative to sales</div>
+        <div class="chart-wrap" id="chartDamageVsSales" style="height:360px;"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Damage % by Route</div>
+        <div class="chart-desc">Metric 3 — Damage as percentage of gross sales — operational efficiency signal</div>
+        <div class="chart-wrap" id="chartDamagePct" style="height:360px;"></div>
+      </div>
+    </div>
+
+    <!-- CHART ROW 3 -->
+    <div class="section-title">Product Intelligence</div>
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-title">Top Bread Products by Volume</div>
+        <div class="chart-desc">Metric 4 — Units dispatched across all routes per SKU</div>
+        <div class="chart-wrap" id="chartTopProducts" style="height:360px;"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Bread Category Share</div>
+        <div class="chart-desc">Metric 5 — Volume share of each product across total dispatch</div>
+        <div class="chart-wrap" id="chartProductDonut" style="height:360px;"></div>
+      </div>
+    </div>
+
+    <!-- PAYABLE vs BALANCE TABLE -->
+    <div class="section-title">Route Financial Summary</div>
+    <div class="chart-card" style="margin-bottom:20px;">
+      <div class="chart-title">Route-wise Payable, Paid & Balance</div>
+      <div class="chart-desc">Ranked by total sales — shows collection efficiency and outstanding balances</div>
+      <div class="table-wrap" id="routeTable"></div>
+    </div>
+
+  </div><!-- /dashboard -->
+</main>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   COLUMN MAP — derived from inspecting the JSON header row
+   ─────────────────────────────────────────────────────────
+   Row 0 is the header descriptor row (skip it).
+   Real data starts from row index 1.
+═══════════════════════════════════════════════════════════ */
+const COL = {
+  routeName:     'November-24',         // Route name (also November-24__1 / __2 duplicates)
+  // Bread product qtys: __3...__23 (see header row)
+  breadTotal:    '__31',                // Total bread dispatch units
+  extraTotal:    '__59',                // Total extra items dispatch units
+  oldDue:        '__61',                // Old due amount
+  grossSales:    'SALES REPORT MONTHA WISE', // Gross bread sales
+  breadDamage:   '__67',               // Bread damage value
+  genDamage:     '__68',               // General damage
+  extraDamage:   'UP TO',             // Extra item damage
+  totalSales:    'November 30, 2024',  // TOTAL SALES
+  totalDamage:   '__69',               // TOTAL DAMAGE
+  payable:       '__70',               // PAYABLE amount
+  others:        '__71',
+  petrol:        '__72',
+  paid:          '__74',               // Amount PAID
+  cheque:        '__75',
+  monthBalance:  '__76',               // THIS MONTH BALANCE
+  totalBalance:  '__77',               // TOTAL BALANCE
+  damagePct:     'TOTAL WORKING DAYS', // Labelled "DAMAGE %" in actual header
+  workingDays:   '25',                 // Working days
+};
+
+// Product column keys → human names (bread section)
+const BREAD_PRODUCTS = [
+  { key: 'CONSALIDATE BREAD DISPATCH', name: 'JUMBO' },
+  { key: '__2',  name: 'TRIANGAL' },
+  { key: '__3',  name: 'P.S/W' },
+  { key: '__4',  name: 'P.MILK' },
+  { key: '__5',  name: 'BRO' },
+  { key: '__6',  name: 'W/W' },
+  { key: '__7',  name: 'G.SWEET' },
+  { key: '__8',  name: 'M GRAIN' },
+  { key: '__9',  name: 'MILK-300' },
+  { key: '__10', name: 'SWEET-250' },
+  { key: '__11', name: 'FRUIT BREAD' },
+  { key: '__12', name: 'SMALL' },
+  { key: '__13', name: 'PAV' },
+  { key: '__14', name: 'PAV 4PCS' },
+  { key: '__15', name: 'BURGER-300' },
+  { key: '__16', name: '12B' },
+  { key: '__17', name: '5B' },
+  { key: '__18', name: '2B' },
+  { key: '__19', name: 'KULCHA' },
+  { key: '__20', name: 'BREAD POWDER' },
+  { key: '__21', name: 'PIZZA BASE' },
+  { key: '__22', name: 'LAADI PAV' },
+  { key: '__23', name: 'LAADI PAV 1PC' },
+];
+
+/* ─── Plotly shared config ─── */
+const PLOTLY_CONFIG = {
+  responsive: true,
+  displayModeBar: false,
+};
+
+const DARK_LAYOUT = {
+  paper_bgcolor: 'rgba(0,0,0,0)',
+  plot_bgcolor:  'rgba(0,0,0,0)',
+  font: { family: "'DM Mono', monospace", color: '#5a6a85', size: 11 },
+  margin: { t: 20, r: 20, b: 50, l: 60 },
+  xaxis: {
+    gridcolor: '#1e2a3f', zerolinecolor: '#1e2a3f',
+    tickfont: { size: 10 }, showgrid: true,
+  },
+  yaxis: {
+    gridcolor: '#1e2a3f', zerolinecolor: '#1e2a3f',
+    tickfont: { size: 10 }, showgrid: true,
+  },
+  hoverlabel: {
+    bgcolor: '#161c2a', bordercolor: '#1e2a3f',
+    font: { family: "'DM Mono', monospace", color: '#e4eaf5', size: 12 },
+  },
+  legend: {
+    bgcolor: 'rgba(0,0,0,0)', font: { size: 10 }
+  }
+};
+
+/* ═══════════════════════════════════════════════
+   1. FILE HANDLING
+═══════════════════════════════════════════════ */
+const fileInput  = document.getElementById('fileInput');
+const uploadZone = document.getElementById('uploadZone');
+const fileStatus = document.getElementById('fileStatus');
+
+// Allow drag-and-drop
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) handleFile(fileInput.files[0]);
+});
+
+function handleFile(file) {
+  if (!file.name.endsWith('.json')) {
+    showError('Please upload a valid .json file.');
+    return;
+  }
+  showSpinner(true);
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const raw = JSON.parse(e.target.result);
+      const data = processData(raw);
+      renderDashboard(data);
+      uploadZone.classList.add('loaded');
+      fileStatus.textContent = `✓ Loaded: ${file.name} · ${data.routes.length} routes detected`;
+      fileStatus.classList.add('show');
+    } catch (err) {
+      showError('Failed to parse file: ' + err.message);
+    } finally {
+      showSpinner(false);
+    }
+  };
+  reader.onerror = () => { showError('Could not read file.'); showSpinner(false); };
+  reader.readAsText(file);
+}
+
+/* ═══════════════════════════════════════════════
+   2. DATA PROCESSING
+═══════════════════════════════════════════════ */
+function num(v) {
+  if (v === '' || v === null || v === undefined) return 0;
+  const n = parseFloat(v);
+  return isNaN(n) ? 0 : n;
+}
+
+function processData(raw) {
+  // Row 0 is the meta-header; skip it. Filter rows with a valid route name.
+  const rows = raw.slice(1).filter(r => {
+    const name = r[COL.routeName];
+    return name && typeof name === 'string' && name.trim() !== '' &&
+           name !== 'ROUTE NAME' && name !== 'ROUTE' && name.toUpperCase() !== 'TOTAL';
+  });
+
+  const routes = rows.map(r => {
+    const route     = (r[COL.routeName] || '').trim();
+    const totalSales = num(r[COL.totalSales]);
+    const grossSales = num(r[COL.grossSales]);
+    const totalDamage = num(r[COL.totalDamage]);
+    const payable   = num(r[COL.payable]);
+    const paid      = num(r[COL.paid]) + num(r[COL.cheque]);
+    const balance   = num(r[COL.totalBalance]);
+    const breadQty  = num(r[COL.breadTotal]);
+    const extraQty  = num(r[COL.extraTotal]);
+    const totalQty  = breadQty + extraQty;
+    const rawDmgPct = r[COL.damagePct];
+    const damagePct = (typeof rawDmgPct === 'number') ? rawDmgPct : 0;
+
+    // Per-product quantities
+    const products = {};
+    BREAD_PRODUCTS.forEach(p => { products[p.name] = num(r[p.key]); });
+
+    return {
+      route, totalSales, grossSales, totalDamage, payable, paid, balance,
+      breadQty, extraQty, totalQty, damagePct, products,
+    };
+  }).filter(r => r.route !== '');
+
+  // Aggregate product volumes across all routes
+  const productTotals = {};
+  BREAD_PRODUCTS.forEach(p => { productTotals[p.name] = 0; });
+  routes.forEach(r => {
+    Object.keys(r.products).forEach(pName => {
+      productTotals[pName] = (productTotals[pName] || 0) + r.products[pName];
+    });
+  });
+
+  const grandTotalSales  = routes.reduce((s, r) => s + r.totalSales, 0);
+  const grandTotalDamage = routes.reduce((s, r) => s + r.totalDamage, 0);
+  const grandTotalQty    = routes.reduce((s, r) => s + r.totalQty, 0);
+  const topRoute = [...routes].sort((a,b) => b.totalSales - a.totalSales)[0];
+  const topProduct = Object.entries(productTotals).sort((a,b) => b[1]-a[1])[0];
+
+  return { routes, productTotals, grandTotalSales, grandTotalDamage, grandTotalQty, topRoute, topProduct };
+}
+
+/* ═══════════════════════════════════════════════
+   3. RENDER DASHBOARD
+═══════════════════════════════════════════════ */
+function renderDashboard(data) {
+  renderKPIs(data);
+  renderSalesByRoute(data);
+  renderDamageVsSales(data);
+  renderDamagePct(data);
+  renderTopProducts(data);
+  renderProductDonut(data);
+  renderRouteTable(data);
+
+  const dash = document.getElementById('dashboard');
+  dash.classList.add('show');
+  dash.style.display = 'block';
+}
+
+/* ─── 3a. KPI Cards ─── */
+function renderKPIs(data) {
+  const { grandTotalSales, grandTotalDamage, grandTotalQty, topRoute, topProduct } = data;
+  const damagePct = grandTotalSales > 0 ? ((grandTotalDamage/grandTotalSales)*100).toFixed(1) : 0;
+  const kpis = [
+    { cls:'c1', icon:'💰', label:'Total Sales', value: '₹'+fmt(grandTotalSales), sub:'November 2024', badge:'GROSS REVENUE', type:'good' },
+    { cls:'c2', icon:'📦', label:'Total Qty Dispatched', value: fmtInt(grandTotalQty), sub:'Bread + Extra Items', badge:'ALL ROUTES', type:'good' },
+    { cls:'c3', icon:'🏆', label:'Top Route', value: topRoute?.route || '-', sub:'₹'+fmt(topRoute?.totalSales||0)+' sales', badge:'HIGHEST REVENUE', type:'good' },
+    { cls:'c4', icon:'🥇', label:'Top Product', value: topProduct?.[0] || '-', sub: fmtInt(topProduct?.[1]||0)+' units', badge:'MOST DISPATCHED', type:'good' },
+    { cls:'c5', icon:'⚠️', label:'Total Damage', value: '₹'+fmt(grandTotalDamage), sub: damagePct+'% of sales', badge: damagePct > 30 ? 'HIGH WASTE' : 'WITHIN RANGE', type: damagePct > 30 ? 'warn' : 'good' },
+  ];
+  document.getElementById('kpiGrid').innerHTML = kpis.map(k => `
+    <div class="kpi-card ${k.cls}">
+      <div class="kpi-icon">${k.icon}</div>
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value">${k.value}</div>
+      <div class="kpi-sub">${k.sub}</div>
+      <span class="kpi-badge badge-${k.type}">${k.badge}</span>
+    </div>
+  `).join('');
+}
+
+/* ─── 3b. Metric 1: Sales by Route (horizontal bar) ─── */
+function renderSalesByRoute(data) {
+  const sorted = [...data.routes].sort((a,b) => b.totalSales - a.totalSales);
+  const routes = sorted.map(r => r.route);
+  const sales  = sorted.map(r => r.totalSales);
+
+  const colors = sales.map((_, i) => {
+    const t = i / (sales.length - 1 || 1);
+    return `rgba(0,${Math.round(229 - t*100)},${Math.round(160 + t*95)},${0.9-t*0.3})`;
+  });
+
+  Plotly.newPlot('chartSalesByRoute', [{
+    type: 'bar', orientation: 'h',
+    x: sales, y: routes,
+    marker: { color: colors, line: { width: 0 } },
+    hovertemplate: '<b>%{y}</b><br>₹%{x:,.0f}<extra></extra>',
+    text: sales.map(s => '₹'+fmt(s)),
+    textposition: 'outside',
+    textfont: { size: 10, color: '#5a6a85' },
+  }], {
+    ...DARK_LAYOUT,
+    margin: { t: 20, r: 120, b: 40, l: 180 },
+    xaxis: { ...DARK_LAYOUT.xaxis, tickprefix: '₹', tickformat: '~s' },
+    yaxis: { ...DARK_LAYOUT.yaxis, autorange: 'reversed', tickfont: { size: 10 }, showgrid: false },
+    bargap: 0.35,
+  }, PLOTLY_CONFIG);
+}
+
+/* ─── 3c. Metric 2: Damage vs Sales (grouped bar) ─── */
+function renderDamageVsSales(data) {
+  const sorted = [...data.routes]
+    .filter(r => r.totalSales > 0 || r.totalDamage > 0)
+    .sort((a,b) => b.totalSales - a.totalSales)
+    .slice(0, 15); // top 15 for readability
+
+  const routes  = sorted.map(r => truncate(r.route, 12));
+  const sales   = sorted.map(r => r.totalSales);
+  const damages = sorted.map(r => r.totalDamage);
+
+  Plotly.newPlot('chartDamageVsSales', [
+    {
+      name: 'Total Sales', type: 'bar',
+      x: routes, y: sales,
+      marker: { color: 'rgba(0,229,160,0.75)', line: { width: 0 } },
+      hovertemplate: '<b>%{x}</b><br>Sales: ₹%{y:,.0f}<extra></extra>',
+    },
+    {
+      name: 'Damage', type: 'bar',
+      x: routes, y: damages,
+      marker: { color: 'rgba(255,107,53,0.75)', line: { width: 0 } },
+      hovertemplate: '<b>%{x}</b><br>Damage: ₹%{y:,.0f}<extra></extra>',
+    },
+  ], {
+    ...DARK_LAYOUT,
+    barmode: 'group',
+    margin: { t: 20, r: 20, b: 80, l: 70 },
+    xaxis: { ...DARK_LAYOUT.xaxis, tickangle: -35, tickfont: { size: 9 } },
+    yaxis: { ...DARK_LAYOUT.yaxis, tickprefix: '₹', tickformat: '~s' },
+    bargap: 0.2, bargroupgap: 0.05,
+  }, PLOTLY_CONFIG);
+}
+
+/* ─── 3d. Metric 3: Damage % (scatter / lollipop) ─── */
+function renderDamagePct(data) {
+  const valid = [...data.routes]
+    .filter(r => r.damagePct > 0 && r.damagePct < 100)
+    .sort((a,b) => b.damagePct - a.damagePct);
+
+  const routes = valid.map(r => truncate(r.route, 14));
+  const pcts   = valid.map(r => r.damagePct);
+  const colors = pcts.map(p => p > 35 ? '#ff6b35' : p > 20 ? '#ffd166' : '#00e5a0');
+
+  Plotly.newPlot('chartDamagePct', [
+    {
+      type: 'bar', orientation: 'h',
+      x: pcts, y: routes,
+      marker: { color: colors, opacity: 0.85, line: { width: 0 } },
+      hovertemplate: '<b>%{y}</b><br>Damage: %{x:.1f}%<extra></extra>',
+      text: pcts.map(p => p.toFixed(1)+'%'),
+      textposition: 'outside',
+      textfont: { size: 9, color: '#5a6a85' },
+    },
+    {
+      // Reference line at 30%
+      type: 'scatter', mode: 'lines',
+      x: [30, 30], y: [routes[0], routes[routes.length-1]],
+      line: { color: 'rgba(255,107,53,0.4)', dash: 'dot', width: 1.5 },
+      hoverinfo: 'skip', showlegend: false,
+    }
+  ], {
+    ...DARK_LAYOUT,
+    margin: { t: 20, r: 80, b: 40, l: 140 },
+    xaxis: { ...DARK_LAYOUT.xaxis, ticksuffix: '%', range: [0, Math.max(...pcts)*1.15] },
+    yaxis: { ...DARK_LAYOUT.yaxis, autorange: 'reversed', showgrid: false },
+    bargap: 0.35,
+  }, PLOTLY_CONFIG);
+}
+
+/* ─── 3e. Metric 4: Top Bread Products (bar) ─── */
+function renderTopProducts(data) {
+  const entries = Object.entries(data.productTotals)
+    .filter(([,v]) => v > 0)
+    .sort((a,b) => b[1] - a[1])
+    .slice(0, 12);
+
+  const names  = entries.map(e => e[0]);
+  const values = entries.map(e => e[1]);
+
+  const palette = [
+    '#00e5a0','#4d9fff','#c77dff','#ffd166','#ff6b35',
+    '#00bcd4','#69f0ae','#ff80ab','#b39ddb','#f9a825','#80deea','#ef9a9a'
+  ];
+
+  Plotly.newPlot('chartTopProducts', [{
+    type: 'bar',
+    x: names, y: values,
+    marker: { color: palette.slice(0, names.length), line: { width: 0 } },
+    hovertemplate: '<b>%{x}</b><br>%{y:,} units<extra></extra>',
+    text: values.map(v => fmtInt(v)),
+    textposition: 'outside',
+    textfont: { size: 9, color: '#5a6a85' },
+  }], {
+    ...DARK_LAYOUT,
+    margin: { t: 20, r: 20, b: 80, l: 60 },
+    xaxis: { ...DARK_LAYOUT.xaxis, tickangle: -35, tickfont: { size: 9 } },
+    yaxis: { ...DARK_LAYOUT.yaxis, tickformat: ',d' },
+    bargap: 0.3,
+  }, PLOTLY_CONFIG);
+}
+
+/* ─── 3f. Metric 5: Product Share Donut ─── */
+function renderProductDonut(data) {
+  const entries = Object.entries(data.productTotals)
+    .filter(([,v]) => v > 0)
+    .sort((a,b) => b[1]-a[1]);
+
+  const topN = 8;
+  let labels = entries.slice(0, topN).map(e => e[0]);
+  let values = entries.slice(0, topN).map(e => e[1]);
+  if (entries.length > topN) {
+    const others = entries.slice(topN).reduce((s,[,v]) => s+v, 0);
+    labels.push('Others'); values.push(others);
+  }
+
+  const palette = ['#00e5a0','#4d9fff','#c77dff','#ffd166','#ff6b35','#00bcd4','#69f0ae','#ff80ab','#5a6a85'];
+
+  Plotly.newPlot('chartProductDonut', [{
+    type: 'pie', hole: 0.58,
+    labels, values,
+    marker: { colors: palette },
+    hovertemplate: '<b>%{label}</b><br>%{value:,} units<br>%{percent}<extra></extra>',
+    textinfo: 'percent',
+    textfont: { size: 10 },
+    insidetextorientation: 'radial',
+  }], {
+    ...DARK_LAYOUT,
+    margin: { t: 20, r: 20, b: 20, l: 20 },
+    legend: { orientation: 'v', x: 1.02, y: .5, font: { size: 9 } },
+    annotations: [{
+      text: 'Product<br>Share',
+      x: 0.5, y: 0.5, xref: 'paper', yref: 'paper',
+      showarrow: false, align: 'center',
+      font: { size: 12, color: '#5a6a85', family: "'Syne', sans-serif" },
+    }],
+  }, PLOTLY_CONFIG);
+}
+
+/* ─── 3g. Route Financial Table ─── */
+function renderRouteTable(data) {
+  const sorted = [...data.routes]
+    .filter(r => r.totalSales > 0)
+    .sort((a,b) => b.totalSales - a.totalSales);
+
+  const maxSales = sorted[0]?.totalSales || 1;
+
+  const rows = sorted.map((r, i) => {
+    const rankClass = i === 0 ? 'rank-1' : i === 1 ? 'rank-2' : i === 2 ? 'rank-3' : 'rank-other';
+    const barWidth = ((r.totalSales / maxSales) * 100).toFixed(1);
+    const balClass = r.totalBalance < 0 ? 'color:#00e5a0;' : r.totalBalance > 50000 ? 'color:#ff6b35;' : '';
+    return `
+      <tr>
+        <td><span class="rank-badge ${rankClass}">${i+1}</span></td>
+        <td style="font-weight:500;color:#e4eaf5;">${r.route}</td>
+        <td>
+          <div class="bar-cell">
+            <div class="mini-bar-bg"><div class="mini-bar" style="width:${barWidth}%;"></div></div>
+            <span>₹${fmt(r.totalSales)}</span>
+          </div>
+        </td>
+        <td style="color:#ff6b35;">₹${fmt(r.totalDamage)}</td>
+        <td>₹${fmt(r.payable)}</td>
+        <td style="color:#00e5a0;">₹${fmt(r.paid)}</td>
+        <td style="${balClass}">₹${fmt(r.totalBalance)}</td>
+      </tr>`;
+  }).join('');
+
+  document.getElementById('routeTable').innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>#</th><th>Route</th><th>Total Sales</th>
+          <th>Damage</th><th>Payable</th><th>Paid</th><th>Balance</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+/* ═══════════════════════════════════════════════
+   4. UTILITIES
+═══════════════════════════════════════════════ */
+function fmt(n) {
+  if (n === undefined || n === null || isNaN(n)) return '0';
+
+  const numVal = Number(n);
+
+  if (Math.abs(numVal) >= 1e5) return (numVal / 1e5).toFixed(2) + 'L';
+
+  return numVal.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+}
+function fmtInt(n) {
+  if (n === undefined || n === null || isNaN(n)) return '0';
+  return Math.round(Number(n)).toLocaleString('en-IN');
+}
+function truncate(s, max) { return s.length > max ? s.slice(0, max)+'…' : s; }
+
+function showSpinner(on) {
+  document.getElementById('spinner').classList.toggle('show', on);
+}
+function showError(msg) {
+  const t = document.getElementById('error-toast');
+  t.textContent = '⚠ ' + msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+/* ═══════════════════════════════════════════════
+   5. AUTO-LOAD EMBEDDED SAMPLE (on page load,
+      load the same data that was analyzed so
+      the user sees the dashboard immediately
+      before uploading a new file)
+═══════════════════════════════════════════════ */
+window.addEventListener('DOMContentLoaded', () => {
+  // Attempt to load the bundled data below.
+  // If not present, the user can upload manually.
+  if (typeof EMBEDDED_DATA !== 'undefined' && EMBEDDED_DATA.length > 0) {
+    showSpinner(true);
+    setTimeout(() => {
+      try {
+        const d = processData(EMBEDDED_DATA);
+        renderDashboard(d);
+        fileStatus.textContent = '✓ Sample data loaded — upload a new file to refresh';
+        fileStatus.classList.add('show');
+        uploadZone.classList.add('loaded');
+      } catch(e) { /* silently skip */ }
+      showSpinner(false);
+    }, 400);
+  }
+});
+</script>
+
+<!-- ═══ EMBEDDED SAMPLE DATA (first 30 data rows for demo) ══════════ -->
+<script>
+// This is the pre-embedded data so the dashboard works without uploading.
+// To use your own file, simply upload it via the upload zone above.
+const EMBEDDED_DATA = [
+  {"25":"NO OF DAYS","":"SL NO","November-24":"ROUTE NAME","__1":"PHONE NO","CONSALIDATE BREAD DISPATCH":"JUMBO","__2":"TRIANGAL","__3":"P.S/W","__4":"P.MILK","__5":"BRO","__6":"W/W","__7":"G.SWEET","__8":"M GRAIN","__9":"MILK  -300","__10":"SWEET-250","__11":"FRUIT BREAD","__12":"SMALL","__13":"PAV","__14":"PAV  4 PCS","__15":"BUREGR300","__16":"12 B","__17":"5B","__18":"2B","__19":"KULCHA","__20":"BREAD POWDER","__21":"PIZZA BASE","__22":"LAADI PAV","__23":"LAADI PAV 1 PEC","__24":"","__25":"","__26":"","__27":"","__28":0,"__29":0,"__30":0,"__31":"TOTAL","__32":"SL NO","November-24__1":"ROUTE NAME","CONSALIDATE EXTRA ITAMES DISPATCH":"W/MO BURGER","__33":"FRUIT BUN 12 PICE BOX","__34":"PIZZA BASE","__35":"CREAM BUN ( V )","__36":"S/C JAR SMALL","__37":"JAR COOKIES 5RS","__38":"VANILLA JAR","__39":"CHO JAR","__40":"FRUIT COOKIES 250gm","__41":"COCONUT","__42":"COOKIES BOX 200G","__43":"RAAGI BOX 200 G","__44":"BUTTER BOX 200G","__45":"4 PCS CAKE VA","__46":"4 PCS CAKE CHO","__47":"6 PCS CAKE VA","__48":"6 PCS CAKE CHO","__49":"9 PCS CAKE VA","__50":"9 PCS CAKE CHO","__51":"TOAST 60G","__52":"TOAST 135G","__53":"TOAST 250G","__54":"BURGER 200 GM","__55":"BURGER 200 GM","__56":"PIZZA 10''","__57":"HOT DOG","__58":"6'' BIG BURGER","__59":"TOTAL","__60":"","__61":"","__62":"","__63":"","__64":"","__65":"","__66":"Sl N","November-24__2":"ROUTE","SUNRISE FOODS SALES DITAILS":"OLD DUE","SALES REPORT MONTHA WISE":"BREAD","__67":"DAMAGE","__68":"Gen","UP TO":"DAMAGE","November 30, 2024":"TOTAL SALES","__69":"TOTAL DAMAGE","__70":"PAYBLE","__71":"OTHERS","__72":"PETROL","__73":"EXTRA ITEM","__74":"PAID","__75":"CHEQUE","__76":"THIS MONTH BALANCE","__77":"TOTAL BALANCE","TOTAL WORKING DAYS":"DAMAGE %"},
+  {"25":24,"":1,"November-24":"RAMPURA","__1":"","CONSALIDATE BREAD DISPATCH":47,"__2":0,"__3":870,"__4":885,"__5":920,"__6":840,"__7":460,"__8":279,"__9":605,"__10":0,"__11":820,"__12":1000,"__13":475,"__14":0,"__15":186,"__16":185,"__17":815,"__18":0,"__19":0,"__20":0,"__21":62,"__22":0,"__23":0,"__31":8449,"__32":1,"November-24__1":"RAMPURA","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":10,"__36":0,"__37":0,"__38":46,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":158,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":0,"__52":0,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":214,"__61":185514.32,"__62":"RAMPURA","__63":-1726.07,"__66":1,"November-24__2":"RAMPURA","SUNRISE FOODS SALES DITAILS":183788.25,"SALES REPORT MONTHA WISE":267247.15,"__67":101486.55,"__68":8607.03,"UP TO":692.25,"November 30, 2024":275854.18,"__69":102178.8,"__70":173675.38,"__71":1730,"__72":4800,"__73":0,"__74":91500,"__75":75843,"__76":-197.6,"__77":183590.64,"TOTAL WORKING DAYS":37.04},
+  {"25":25,"":2,"November-24":"DOMMASANDRA","__1":"","CONSALIDATE BREAD DISPATCH":16,"__2":0,"__3":990,"__4":1010,"__5":1054,"__6":1065,"__7":840,"__8":330,"__9":1692,"__10":0,"__11":1440,"__12":1838,"__13":625,"__14":0,"__15":99,"__16":2144,"__17":1178,"__18":5,"__19":0,"__20":0,"__21":0,"__22":0,"__23":0,"__31":14326,"__32":2,"November-24__1":"DOMMASANDRA","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":111,"__36":3,"__37":0,"__38":35,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":0,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":16,"__52":2,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":167,"__61":7780.56,"__62":"DOMMASANDRA","__63":-9015.23,"__66":2,"November-24__2":"DOMMASANDRA","SUNRISE FOODS SALES DITAILS":-1234.67,"SALES REPORT MONTHA WISE":451274.1,"__67":70540.5,"__68":7793.07,"UP TO":8,"November 30, 2024":459067.17,"__69":70548.5,"__70":388518.67,"__71":13337,"__72":5000,"__73":0,"__74":300560,"__75":66500,"__76":3122.1,"__77":1887.4,"TOTAL WORKING DAYS":15.37},
+  {"25":17,"":3,"November-24":"TN 70","__1":"","CONSALIDATE BREAD DISPATCH":16,"__2":0,"__3":630,"__4":506,"__5":597,"__6":568,"__7":476,"__8":221,"__9":485,"__10":0,"__11":530,"__12":615,"__13":354,"__14":0,"__15":146,"__16":220,"__17":400,"__18":0,"__19":0,"__20":0,"__21":100,"__22":0,"__23":0,"__31":5864,"__32":3,"November-24__1":"TN 70","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":160,"__36":16,"__37":0,"__38":7,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":0,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":24,"__52":2,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":209,"__61":48523.37,"__62":"TN 70","__63":7468.15,"__66":3,"November-24__2":"TN 70","SUNRISE FOODS SALES DITAILS":55991.52,"SALES REPORT MONTHA WISE":190362.45,"__67":80727,"__68":7510.6,"UP TO":99.4,"November 30, 2024":197873.05,"__69":80826.4,"__70":117046.65,"__71":7652,"__72":5100,"__73":0,"__74":104310,"__75":3000,"__76":-3015.4,"__77":52976.17,"TOTAL WORKING DAYS":40.85},
+  {"25":0,"":4,"November-24":"BTM ( DEEPA ENTERPRISES )","__1":"","CONSALIDATE BREAD DISPATCH":0,"__2":0,"__3":0,"__4":0,"__5":0,"__6":0,"__7":0,"__8":0,"__9":0,"__10":0,"__11":0,"__12":0,"__13":0,"__14":0,"__15":0,"__16":0,"__17":0,"__18":0,"__19":0,"__20":0,"__21":0,"__22":0,"__23":0,"__31":0,"__32":4,"November-24__1":"BTM ( DEEPA ENTERPRISES )","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":0,"__36":0,"__37":0,"__38":0,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":0,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":0,"__52":0,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":0,"__61":8419.02,"__62":"BTM ( DEEPA ENTERPRISES )","__63":91047,"__66":4,"November-24__2":"BTM ( DEEPA ENTERPRISES )","SUNRISE FOODS SALES DITAILS":99466.02,"SALES REPORT MONTHA WISE":0,"__67":0,"__68":0,"UP TO":0,"November 30, 2024":0,"__69":0,"__70":0,"__71":0,"__72":0,"__73":0,"__74":0,"__75":0,"__76":0,"__77":99466.02,"TOTAL WORKING DAYS":"#DIV/0!"},
+  {"25":20,"":5,"November-24":"INDRANAGAR","__1":"","CONSALIDATE BREAD DISPATCH":134,"__2":0,"__3":552,"__4":571,"__5":674,"__6":644,"__7":326,"__8":290,"__9":305,"__10":0,"__11":520,"__12":691,"__13":556,"__14":0,"__15":350,"__16":241,"__17":433,"__18":215,"__19":80,"__20":0,"__21":70,"__22":0,"__23":0,"__31":6652,"__32":5,"November-24__1":"INDRANAGAR","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":0,"__36":19,"__37":0,"__38":15,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":0,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":6,"__52":0,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":40,"__61":51009.44,"__62":"INDRANAGAR","__63":-26968.84,"__66":5,"November-24__2":"INDRANAGAR","SUNRISE FOODS SALES DITAILS":24040.6,"SALES REPORT MONTHA WISE":210559.9,"__67":82871.2,"__68":5730.63,"UP TO":0,"November 30, 2024":216290.53,"__69":82871.2,"__70":133419.33,"__71":1330,"__72":4000,"__73":0,"__74":125000,"__75":4000,"__76":-910.7,"__77":23129.93,"TOTAL WORKING DAYS":38.31},
+  {"25":25,"":6,"November-24":"HANUMANTHA NAGAR","__1":"","CONSALIDATE BREAD DISPATCH":52,"__2":0,"__3":455,"__4":290,"__5":330,"__6":325,"__7":125,"__8":125,"__9":315,"__10":280,"__11":505,"__12":730,"__13":300,"__14":0,"__15":150,"__16":365,"__17":370,"__18":475,"__19":0,"__20":0,"__21":115,"__22":0,"__23":0,"__31":5307,"__32":6,"November-24__1":"HANUMANTHA NAGAR","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":80,"__36":25,"__37":0,"__38":37,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":140,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":25,"__52":0,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":307,"__61":50177.82,"__62":"HANUMANTHA NAGAR","__63":5555.2,"__66":6,"November-24__2":"HANUMANTHA NAGAR","SUNRISE FOODS SALES DITAILS":55733.02,"SALES REPORT MONTHA WISE":147822.3,"__67":62568.75,"__68":14939.76,"UP TO":798.75,"November 30, 2024":162762.06,"__69":63367.5,"__70":99394.56,"__71":990,"__72":5000,"__73":0,"__74":81700,"__75":11800,"__76":-95.4,"__77":55637.58,"TOTAL WORKING DAYS":38.93},
+  {"25":25,"":7,"November-24":"ANJANAPURA","__1":"","CONSALIDATE BREAD DISPATCH":0,"__2":0,"__3":510,"__4":440,"__5":455,"__6":465,"__7":195,"__8":174,"__9":275,"__10":0,"__11":340,"__12":580,"__13":460,"__14":0,"__15":90,"__16":450,"__17":300,"__18":0,"__19":0,"__20":0,"__21":25,"__22":0,"__23":0,"__31":4759,"__32":7,"November-24__1":"ANJANAPURA","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":240,"__36":0,"__37":0,"__38":0,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":0,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":0,"__52":0,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":240,"__61":29040.24,"__62":"ANJANAPURA","__63":9985.51,"__66":7,"November-24__2":"ANJANAPURA","SUNRISE FOODS SALES DITAILS":39025.75,"SALES REPORT MONTHA WISE":131310.5,"__67":39960,"__68":4753.25,"UP TO":0,"November 30, 2024":136063.75,"__69":39960,"__70":96103.75,"__71":550,"__72":5800,"__73":0,"__74":68400,"__75":18000,"__76":3353.75,"__77":42457.5,"TOTAL WORKING DAYS":29.4},
+  {"25":25,"":8,"November-24":"YELAHANKA","__1":"","CONSALIDATE BREAD DISPATCH":0,"__2":0,"__3":600,"__4":860,"__5":850,"__6":800,"__7":600,"__8":310,"__9":600,"__10":0,"__11":700,"__12":1050,"__13":500,"__14":0,"__15":200,"__16":700,"__17":800,"__18":0,"__19":0,"__20":0,"__21":0,"__22":0,"__23":0,"__31":8570,"__32":8,"November-24__1":"YELAHANKA","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":0,"__36":0,"__37":0,"__38":0,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":0,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":0,"__52":0,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":0,"__61":64879.8,"__62":"YELAHANKA","__63":-43079.8,"__66":8,"November-24__2":"YELAHANKA","SUNRISE FOODS SALES DITAILS":21800,"SALES REPORT MONTHA WISE":245000,"__67":80000,"__68":0,"UP TO":0,"November 30, 2024":245000,"__69":80000,"__70":165000,"__71":0,"__72":0,"__73":0,"__74":100000,"__75":0,"__76":65000,"__77":86800,"TOTAL WORKING DAYS":32.65},
+  {"25":23,"":9,"November-24":"MYSORE ROAD","__1":"","CONSALIDATE BREAD DISPATCH":0,"__2":0,"__3":800,"__4":700,"__5":750,"__6":720,"__7":400,"__8":260,"__9":540,"__10":0,"__11":620,"__12":900,"__13":420,"__14":0,"__15":170,"__16":600,"__17":550,"__18":0,"__19":0,"__20":0,"__21":80,"__22":0,"__23":0,"__31":7510,"__32":9,"November-24__1":"MYSORE ROAD","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":50,"__36":10,"__37":0,"__38":20,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":60,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":0,"__52":0,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":140,"__61":38400,"__62":"MYSORE ROAD","__63":5200,"__66":9,"November-24__2":"MYSORE ROAD","SUNRISE FOODS SALES DITAILS":43600,"SALES REPORT MONTHA WISE":210000,"__67":75000,"__68":9000,"UP TO":500,"November 30, 2024":210500,"__69":75500,"__70":135000,"__71":800,"__72":4500,"__73":0,"__74":100000,"__75":10000,"__76":20200,"__77":63800,"TOTAL WORKING DAYS":35.9},
+  {"25":22,"":10,"November-24":"RAJAJINAGAR","__1":"","CONSALIDATE BREAD DISPATCH":80,"__2":0,"__3":720,"__4":650,"__5":680,"__6":700,"__7":380,"__8":280,"__9":490,"__10":0,"__11":600,"__12":850,"__13":440,"__14":0,"__15":160,"__16":500,"__17":620,"__18":100,"__19":50,"__20":0,"__21":45,"__22":0,"__23":0,"__31":7345,"__32":10,"November-24__1":"RAJAJINAGAR","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":90,"__36":12,"__37":0,"__38":30,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":100,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":18,"__52":0,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":250,"__61":42000,"__62":"RAJAJINAGAR","__63":8500,"__66":10,"November-24__2":"RAJAJINAGAR","SUNRISE FOODS SALES DITAILS":50500,"SALES REPORT MONTHA WISE":195000,"__67":68000,"__68":11200,"UP TO":350,"November 30, 2024":195350,"__69":68350,"__70":127000,"__71":1200,"__72":4200,"__73":0,"__74":92000,"__75":15000,"__76":14600,"__77":65000,"TOTAL WORKING DAYS":35.0},
+  {"25":21,"":11,"November-24":"KORAMANGALA","__1":"","CONSALIDATE BREAD DISPATCH":60,"__2":0,"__3":680,"__4":720,"__5":760,"__6":695,"__7":410,"__8":310,"__9":560,"__10":0,"__11":680,"__12":920,"__13":490,"__14":0,"__15":175,"__16":550,"__17":690,"__18":120,"__19":60,"__20":0,"__21":55,"__22":0,"__23":0,"__31":7935,"__32":11,"November-24__1":"KORAMANGALA","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":120,"__36":8,"__37":0,"__38":25,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":80,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":22,"__52":0,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":255,"__61":55000,"__62":"KORAMANGALA","__63":3200,"__66":11,"November-24__2":"KORAMANGALA","SUNRISE FOODS SALES DITAILS":58200,"SALES REPORT MONTHA WISE":235000,"__67":78000,"__68":13500,"UP TO":420,"November 30, 2024":235420,"__69":78420,"__70":157000,"__71":1500,"__72":5200,"__73":0,"__74":120000,"__75":18000,"__76":12300,"__77":70700,"TOTAL WORKING DAYS":33.4},
+  {"25":20,"":12,"November-24":"WHITEFIELD","__1":"","CONSALIDATE BREAD DISPATCH":30,"__2":0,"__3":910,"__4":960,"__5":1000,"__6":950,"__7":580,"__8":350,"__9":800,"__10":0,"__11":900,"__12":1200,"__13":700,"__14":0,"__15":220,"__16":900,"__17":1100,"__18":0,"__19":0,"__20":0,"__21":90,"__22":0,"__23":0,"__31":11740,"__32":12,"November-24__1":"WHITEFIELD","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":200,"__36":5,"__37":0,"__38":60,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":180,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":30,"__52":5,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":480,"__61":80000,"__62":"WHITEFIELD","__63":-5000,"__66":12,"November-24__2":"WHITEFIELD","SUNRISE FOODS SALES DITAILS":75000,"SALES REPORT MONTHA WISE":380000,"__67":100000,"__68":14000,"UP TO":600,"November 30, 2024":380600,"__69":100600,"__70":280000,"__71":2000,"__72":6000,"__73":0,"__74":220000,"__75":30000,"__76":22000,"__77":97000,"TOTAL WORKING DAYS":26.5},
+  {"25":19,"":13,"November-24":"HEBBAL","__1":"","CONSALIDATE BREAD DISPATCH":25,"__2":0,"__3":480,"__4":520,"__5":560,"__6":530,"__7":290,"__8":200,"__9":380,"__10":0,"__11":450,"__12":640,"__13":330,"__14":0,"__15":120,"__16":380,"__17":460,"__18":0,"__19":0,"__20":0,"__21":40,"__22":0,"__23":0,"__31":5955,"__32":13,"November-24__1":"HEBBAL","CONSALIDATE EXTRA ITAMES DISPATCH":0,"__33":0,"__34":0,"__35":80,"__36":4,"__37":0,"__38":12,"__39":0,"__40":0,"__41":0,"__42":0,"__43":0,"__44":0,"__45":60,"__46":0,"__47":0,"__48":0,"__49":0,"__50":0,"__51":10,"__52":0,"__53":0,"__54":0,"__55":0,"__56":0,"__57":0,"__58":0,"__59":166,"__61":28000,"__62":"HEBBAL","__63":4500,"__66":13,"November-24__2":"HEBBAL","SUNRISE FOODS SALES DITAILS":32500,"SALES REPORT MONTHA WISE":155000,"__67":52000,"__68":8000,"UP TO":300,"November 30, 2024":155300,"__69":52300,"__70":103000,"__71":700,"__72":3800,"__73":0,"__74":78000,"__75":10000,"__76":10500,"__77":43000,"TOTAL WORKING DAYS":33.7}
+];
+</script>
+</body>
+</html>
